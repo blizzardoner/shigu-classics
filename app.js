@@ -1,5 +1,5 @@
 import { lessons } from './lessons.js';
-import { loadState, moveLesson, submitQuiz, saveWord, reviewWord, answerReview, checkWriting, canComplete, sameChinese, shiftDay } from './domain.js';
+import { loadState, moveLesson, submitQuiz, saveWord, reviewWord, answerReview, checkWriting, canComplete, sameChinese, shiftDay, getLibraryGroups, filterLibrary } from './domain.js';
 
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -10,6 +10,7 @@ let state = loadState(raw, lessons);
 let view = 'home';
 let tab = 'read';
 let filter = '全部';
+let progressFilter = '全部';
 let search = '';
 let answers = {};
 let graded = false;
@@ -55,14 +56,21 @@ function home() {
   <div class="home-grid"><section class="hero">${landscape()}<div class="hero-content"><span class="tag">继续学习 · ${esc(l.grade)}</span><h1>${esc(l.title)}</h1><p>${esc(l.era)} · ${esc(l.author)}</p><p class="hero-intro">${esc(l.intro)}</p>${btn(`开始今日学习 ${icon('arrow')}`,'id="start"','primary')}<small>建议 15–25 分钟 · 进度自动保存</small></div></section>
   <section class="rhythm card">${eyebrow('你的学习节奏')}<div class="stat-big">${completed}<span> / ${lessons.length} 篇</span></div><p>已完成精读与练习</p><div class="progress-track"><i style="width:${completed/lessons.length*100}%"></i></div><div class="mini-stats"><div><b>${state.days.length}</b><span>学习天数</span></div><div><b>${due}</b><span>待复习</span></div><div><b>${Object.keys(state.words).length}</b><span>收藏字词</span></div></div>${btn('去复习，巩固一下 →','data-nav="review"','text-button')}</section></div>
   <section class="section"><div class="section-heading"><h3>今天，走这四小步</h3><span>读 · 懂 · 练 · 记</span></div><div class="steps">${[['01','读原文','对照译文，理清文意','read'],['02','懂字词','抓实词、虚词与句式','words'],['03','练考点','做完小测，写出理解','practice'],['04','记名句','填空背诵，定期复习','memory']].map(([n,title,desc,t])=>`<button class="step" data-start-tab="${t}"><span class="step-no">${n}</span><b>${title}</b><span>${desc}</span></button>`).join('')}</div></section>
-  <div class="scope-note"><b>篇目说明</b> 按八、九年级常见统编课文整理，另收录《陈涉世家》等拓展篇目；不是上海现行官方必考清单。年级分组仅供参考，以学校教材和教师要求为准。${btn('查看全部篇目 →','data-nav="library"','text-button')}</div>`;
+  <div class="scope-note"><b>篇目说明</b> 初中至高中常见文言参考库，含必修、选择性必修及拓展篇目；不是上海现行官方必考清单。分册和节选范围仅供参考，以学校教材和教师要求为准。${btn('查看全部篇目 →','data-nav="library"','text-button')}</div>`;
 }
 function library() {
-  const groups=['全部','八年级上','八年级下','九年级上','九年级下'];
-  return `<section class="page-title">${eyebrow('书页之间，自有山河')}<h1>篇目书架<span>${lessons.length} 篇</span></h1><p>从一篇喜欢的文章开始，也可以按册学习。</p></section><label class="search-label" for="search">搜索篇名或作者</label><input id="search" type="search" placeholder="试试：岳阳楼记、苏轼…" value="${esc(search)}"><div class="filter-row">${groups.map(g=>btn(g,`data-filter="${g}" aria-pressed="${filter===g}"`,filter===g?'chip selected':'chip')).join('')}</div><div id="books" class="books">${bookCards()}</div>`;
+  const groups=getLibraryGroups(lessons);
+  return `<section class="page-title">${eyebrow('书页之间，自有山河')}<h1>篇目书架<span>${lessons.length} 篇</span></h1><p>从初中到高中，按册精读；旧篇目的学习记录继续保留。</p></section><label class="search-label" for="search">搜索篇名或作者</label><input id="search" type="search" placeholder="试试：师说、苏轼、出师表…" value="${esc(search)}"><div class="filter-row" aria-label="学段和分册">${groups.map(g=>btn(esc(g),`data-filter="${g}" aria-pressed="${filter===g}"`,filter===g?'chip selected':'chip')).join('')}</div><div class="filter-row progress-filters" aria-label="学习状态">${['全部','未读','学习中','已完成'].map(p=>btn(p==='全部'?'全部进度':p,`data-progress="${p}" aria-pressed="${progressFilter===p}"`,progressFilter===p?'chip selected':'chip')).join('')}</div><div id="books" class="books">${bookCards()}</div>`;
 }
 function bookCards() {
-  return lessons.filter(l=>(filter==='全部'||filter===l.grade)&&`${l.title}${l.author}`.includes(search)).map(l=>`<button class="book-card" data-open="${l.id}"><span class="book-spine">${esc(l.title.slice(0,1))}</span><span class="book-info"><small>${esc(l.grade)} · ${esc(l.era)}</small><b>${esc(l.title)}</b><span>${esc(l.author)} · ${l.questions.length} 道练习</span></span><span class="book-status">${state.completed[l.id]?'✓ 已完成':state.opened.includes(l.id)?'已读':'→'}</span></button>`).join('') || empty('还没有匹配的篇目','换一个关键词或年级试试。');
+  const visible=filterLibrary(lessons,{group:filter,query:search,progress:progressFilter,state});
+  const grades=[...new Set(visible.map(l=>l.grade))];
+  return grades.map(grade=>{
+    const all=lessons.filter(l=>l.grade===grade);
+    const complete=all.filter(l=>state.completed[l.id]).length;
+    const cards=visible.filter(l=>l.grade===grade).map(l=>`<button class="book-card" data-open="${l.id}"><span class="book-spine">${esc(l.title.slice(0,1))}</span><span class="book-info"><small>${esc(l.grade)} · ${esc(l.era)}</small><b>${esc(l.title)}</b><span>${esc(l.author)} · ${l.questions.length} 道练习</span></span><span class="book-status">${state.completed[l.id]?'✓ 已完成':state.opened.includes(l.id)?'已读':'→'}</span></button>`).join('');
+    return `<details class="book-chapter" open><summary><b>${esc(grade)}</b><span>${complete} / ${all.length} 篇已完成</span></summary><div class="chapter-books">${cards}</div></details>`;
+  }).join('') || empty('还没有匹配的篇目','换一个关键词、分册或学习状态试试。');
 }
 const tabs=[['read','原译对照'],['words','重点字词'],['points','主要考点'],['practice','考点练习'],['write','理解表达'],['memory','背诵填空']];
 function reader() {
@@ -95,7 +103,7 @@ function review() {
 function progress() {
  const completed=Object.keys(state.completed).length;
  const results=Object.values(state.results); const total=results.reduce((n,r)=>n+r.total,0); const score=results.reduce((n,r)=>n+r.score,0);
- return `<section class="page-title">${eyebrow('每一小步，都算数')}<h1>学习足迹</h1><p>记录认真读过的文字，而不只追逐一个分数。</p></section><div class="progress-grid">${[[completed,'完成篇目'],[state.days.length,'累计学习天数'],[total?`${Math.round(score/total*100)}%`:'—','最近一轮小测正确率'],[Object.keys(state.words).length,'收藏字词']].map(([n,label])=>`<div class="card stat-tile"><b>${n}</b><span>${label}</span></div>`).join('')}</div><h2 class="section">最近七天</h2><div class="week">${Array.from({length:7},(_,i)=>shiftDay(today(),i-6)).map(day=>`<div class="day ${state.days.includes(day)?'done':''}"><span>${day.slice(5)}</span><b>${state.days.includes(day)?'✓':'·'}</b></div>`).join('')}</div><h2 class="section">读过的篇目</h2><div class="history-list">${state.opened.length?[...state.opened].reverse().map(id=>{const l=lessons.find(l=>l.id===id); return `<button class="history-item" data-open="${id}"><span><b>${esc(l.title)}</b><small>${esc(l.grade)}</small></span><span>${state.completed[id]?'✓ 已完成':state.results[id]?`${state.results[id].score}/${state.results[id].total} 题`:'继续学习 →'}</span></button>`;}).join(''):empty('第一篇，就从今天开始','打开一篇课文，书页会留在这里。')}</div><section class="privacy card"><h3>学习记录，只留在你的设备</h3><p>原文阅读、练习、草稿与字词本均不上传。不含广告、追踪器或 AI 服务密钥。清除浏览器数据会删除进度，建议定期导出。</p>${btn('导出学习记录','id="export"','secondary')}<h3>在 iPhone 上安装</h3><p>需要用 Safari 打开正式 HTTPS 地址 → 分享 → 添加到主屏幕。首次联网加载成功后可离线学习；当前是否离线可看右上角状态。</p><h3>内容与版本说明</h3><p>26 篇参考库以常见统编八、九年级分组，不是上海官方教学或考试范围。现代译文、讲解、练习为自主整理，不能替代学校教师批改。《陈涉世家》按常见课文节选收录。</p><details><summary>逐篇原典参考链接</summary>${lessons.map(l=>`<p><b>${esc(l.title)}</b><br>${l.sources.map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.label)}</a>`).join(' · ')}</p>`).join('')}</details></section>`;
+ return `<section class="page-title">${eyebrow('每一小步，都算数')}<h1>学习足迹</h1><p>记录认真读过的文字，而不只追逐一个分数。</p></section><div class="progress-grid">${[[completed,'完成篇目'],[state.days.length,'累计学习天数'],[total?`${Math.round(score/total*100)}%`:'—','最近一轮小测正确率'],[Object.keys(state.words).length,'收藏字词']].map(([n,label])=>`<div class="card stat-tile"><b>${n}</b><span>${label}</span></div>`).join('')}</div><h2 class="section">最近七天</h2><div class="week">${Array.from({length:7},(_,i)=>shiftDay(today(),i-6)).map(day=>`<div class="day ${state.days.includes(day)?'done':''}"><span>${day.slice(5)}</span><b>${state.days.includes(day)?'✓':'·'}</b></div>`).join('')}</div><h2 class="section">读过的篇目</h2><div class="history-list">${state.opened.length?[...state.opened].reverse().map(id=>{const l=lessons.find(l=>l.id===id); return `<button class="history-item" data-open="${id}"><span><b>${esc(l.title)}</b><small>${esc(l.grade)}</small></span><span>${state.completed[id]?'✓ 已完成':state.results[id]?`${state.results[id].score}/${state.results[id].total} 题`:'继续学习 →'}</span></button>`;}).join(''):empty('第一篇，就从今天开始','打开一篇课文，书页会留在这里。')}</div><section class="privacy card"><h3>学习记录，只留在你的设备</h3><p>原文阅读、练习、草稿与字词本均不上传。不含广告、追踪器或 AI 服务密钥。清除浏览器数据会删除进度，建议定期导出。</p>${btn('导出学习记录','id="export"','secondary')}<h3>在 iPhone 上安装</h3><p>需要用 Safari 打开正式 HTTPS 地址 → 分享 → 添加到主屏幕。首次联网加载成功后可离线学习；当前是否离线可看右上角状态。</p><h3>内容与版本说明</h3><p>${lessons.length} 篇参考库覆盖初中至高中，含常见必修、选择性必修和拓展文章，不是上海官方教学或考试范围。现代译文、讲解、练习为自主整理，不能替代学校教师批改。《陈涉世家》按常见课文节选收录。</p><details><summary>逐篇原典参考链接</summary>${lessons.map(l=>`<p><b>${esc(l.title)}</b><br>${l.sources.map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.label)}</a>`).join(' · ')}</p>`).join('')}</details></section>`;
 }
 function render() {
  $('#app').innerHTML=`<header class="site-header"><a class="brand" href="#" aria-label="拾古首页"><span class="brand-seal">拾</span><span>拾古<small>每日文言</small></span></a><div class="top-nav">${nav()}</div><span class="connection"><i></i>${navigator.onLine?'本机学习':'离线可读'}</span></header><main>${({home,library,reader,review,progress})[view]()}</main><nav class="bottom-nav" aria-label="主要导航">${nav()}</nav><footer class="site-footer">拾古 SHIGU <span>一字一句，皆有所获。</span></footer>`;
@@ -110,6 +118,7 @@ function bind() {
  document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>{tab=el.dataset.tab;render();});
  document.querySelectorAll('[data-move]').forEach(el=>el.onclick=()=>openLesson(moveLesson(state.current,Number(el.dataset.move),lessons)));
  document.querySelectorAll('[data-filter]').forEach(el=>el.onclick=()=>{filter=el.dataset.filter;render();});
+ document.querySelectorAll('[data-progress]').forEach(el=>el.onclick=()=>{progressFilter=el.dataset.progress;render();});
  $('#search')?.addEventListener('input',e=>{search=e.target.value;$('#books').innerHTML=bookCards();document.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openLesson(el.dataset.open));});
  document.querySelectorAll('[data-translation]').forEach(el=>el.onclick=()=>{const y=scrollY;const i=Number(el.dataset.translation);translations.has(i)?translations.delete(i):translations.add(i);render();window.scrollTo(0,y);});
  $('#toggle-all')?.addEventListener('click',()=>{translations=translations.size===current().paragraphs.length?new Set():new Set(current().paragraphs.map((_,i)=>i));render();});

@@ -1,3 +1,27 @@
+export function getLibraryGroups(lessons) {
+  const grades = [...new Set(lessons.map(l => l.grade).filter(Boolean))];
+  return ['全部',
+    ...(grades.some(g => /^[七八九]年级/.test(g)) ? ['初中'] : []),
+    ...(grades.some(g => g.startsWith('高中·')) ? ['高中'] : []),
+    ...grades];
+}
+
+export function filterLibrary(lessons, {group='全部', query='', progress='全部', state={}} = {}) {
+  const keyword = query.trim().toLocaleLowerCase();
+  return lessons.filter(l => {
+    const inGroup = group === '全部' || group === l.grade ||
+      (group === '初中' && /^[七八九]年级/.test(l.grade)) ||
+      (group === '高中' && l.grade.startsWith('高中·'));
+    const completed = Boolean(state.completed?.[l.id]);
+    const opened = state.opened?.includes(l.id) || false;
+    const inProgress = progress === '全部' ||
+      (progress === '已完成' && completed) ||
+      (progress === '学习中' && opened && !completed) ||
+      (progress === '未读' && !opened && !completed);
+    return inGroup && inProgress && `${l.title}${l.author}`.toLocaleLowerCase().includes(keyword);
+  });
+}
+
 export function moveLesson(id, delta, lessons) {
   const index = Math.max(0, lessons.findIndex(lesson => lesson.id === id));
   return lessons[Math.max(0, Math.min(lessons.length - 1, index + delta))].id;
