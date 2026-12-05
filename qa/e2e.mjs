@@ -81,7 +81,7 @@ try {
   assert.equal(await page.locator('.hero h1').textContent(),'岳阳楼记');
   await page.locator('.bottom-nav [data-nav="progress"]').click();
   await page.screenshot({path:'artifacts/iphone-progress.png'});
-  for (const file of ['manifest.webmanifest','sw.js','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png', 'content/grade8a.js','content/grade8b.js','content/grade9.js']) {
+  for (const file of ['manifest.webmanifest','sw.js','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png', 'content/grade8a.js','content/grade8b.js','content/grade9.js','content/highschool.js','content/highschool/hs001.js','content/highschool/hs038.js']) {
     assert.equal((await page.request.get(new URL(file,base).href)).status(),200,file);
   }
   await page.reload({waitUntil:'networkidle'});
@@ -92,7 +92,25 @@ try {
   assert.equal(await page.locator('.reader-title').textContent(),'岳阳楼记');
   await page.locator('[data-tab="points"]').click();
   assert.ok(await page.locator('.point-card').count()>=4);
+  await page.locator('.bottom-nav [data-nav="library"]').click();
+  await page.locator('[data-filter="高中"]').click();
+  const high=lessons.filter(l=>l.grade.startsWith('高中·'));
+  assert.ok(high.length>0,'expanded high-school library must be present');
+  const last=high.at(-1);
+  await page.locator(`[data-open="${last.id}"]`).click();
+  assert.equal(await page.locator('.reader-title').textContent(),last.title);
+  await page.getByRole('tab',{name:'原译对照'}).click();
+  await page.locator('#toggle-all').click();
+  assert.equal(await page.locator('.translation').count(),last.paragraphs.length);
+  await page.getByRole('tab',{name:'理解表达'}).click();
+  await page.locator('#draft').fill(last.writing.reference);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#start').click();
+  await page.getByRole('tab',{name:'理解表达'}).click();
+  assert.equal(await page.locator('#draft').inputValue(),last.writing.reference);
+  const preserved=await page.evaluate(()=>JSON.parse(localStorage.getItem('shigu-v1')));
+  assert.equal(preserved.drafts[lesson.id],lesson.writing.reference);
   await context.setOffline(false);
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({status:'EDGE_MOBILE_QA_PASS',base,lessons:lessons.length,checks:['mobile widths 320/390/768/1280','touch targets','translation','word save and scheduling','quiz explanations','draft persistence','memorization','wrong question clearing','search','manual lesson persistence','manifest and icons','offline full content','no JS errors']},null,2));
+  console.log(JSON.stringify({status:'EDGE_MOBILE_QA_PASS',base,lessons:lessons.length,checks:['mobile widths 320/390/768/1280','touch targets','translation','word save and scheduling','quiz explanations','draft persistence','memorization','wrong question clearing','search','manual lesson persistence','manifest and icons','offline junior and high-school content','separate high-school draft persisted offline','junior draft retained','no JS errors']},null,2));
 } finally { await browser.close(); }
