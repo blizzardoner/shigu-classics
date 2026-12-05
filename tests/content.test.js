@@ -5,8 +5,8 @@ import { checkWriting } from '../src/domain.js';
 
 const inventory=['三峡','答谢中书书','记承天寺夜游','与朱元思书','富贵不能淫','生于忧患死于安乐','愚公移山','周亚夫军细柳','桃花源记','小石潭记','核舟记','北冥有鱼','庄子与惠子游于濠梁之上','虽有嘉肴','大道之行也','马说','岳阳楼记','醉翁亭记','湖心亭看雪','鱼我所欲也','唐雎不辱使命','送东阳马生序','曹刿论战','邹忌讽齐王纳谏','陈涉世家','出师表'];
 const normalize = text => text.replace(/[\p{P}\p{Z}\s]/gu,'');
-test('the declared reference inventory is complete without duplicated texts',()=>{
- assert.deepEqual(lessons.map(l=>l.title),inventory);
+test('the original junior reference inventory remains complete without duplicated texts',()=>{
+ assert.deepEqual(lessons.filter(l=>!l.grade.startsWith('高中·')).map(l=>l.title),inventory);
  assert.equal(new Set(lessons.map(l=>l.id)).size,lessons.length);
 });
 for(const lesson of lessons) test(`${lesson.title}: usable original, translation, vocabulary, exam practice and memorization`,()=>{
